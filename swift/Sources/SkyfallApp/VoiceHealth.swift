@@ -65,7 +65,7 @@ final class VoiceHealth {
     /// Adjust the status line after `event` was applied to `snapshot`.
     func process(
         _ event: SessionEvent, snapshot: inout SessionSnapshot, modelsRoot: URL,
-        engine: VoiceEngineKind = .parakeet, now: Date = Date()
+        engine: VoiceEngineKind = .parakeet, waitingForPress: Bool = false, now: Date = Date()
     ) {
         switch event {
         case .error:
@@ -77,6 +77,11 @@ final class VoiceHealth {
                 snapshot.statusIsError = true
             }
         case let .inputLevel(level):
+            if waitingForPress {
+                silentSince = nil
+                clearWarning(&snapshot)
+                return
+            }
             trackSilence(level: level, snapshot: &snapshot, now: now)
         case let .state(state):
             if state == .micMuted {

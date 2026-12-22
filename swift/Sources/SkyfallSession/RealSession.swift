@@ -589,8 +589,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         voiceSettings.activation = activation
         withLock { holdToTalkPressed = false }
         if activation == .holdToTalk {
-            send(.statusText("Hold ⌥Space to talk"))
+            send(.statusText("Hold ⌥Space or use Hold to Talk"))
         }
+    }
+
+    /// A closed talk gate produces a zero meter even with a working microphone.
+    public var waitingForTalkPress: Bool {
+        voiceSettings.holdToTalk && !withLock { holdToTalkPressed }
     }
 
     public func setHoldToTalkPressed(_ pressed: Bool) {
@@ -610,7 +615,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     public func setMicEnabled(_ enabled: Bool) {
-        withLock { micEnabled = enabled }
+        withLock {
+            micEnabled = enabled
+            if !enabled { holdToTalkPressed = false }
+        }
         if enabled {
             Task { await startMic() }
         } else {
@@ -817,6 +825,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         withLock { self.mic = mic }
         send(.state(.listening))
+        if waitingForTalkPress { send(.statusText("Hold ⌥Space or use Hold to Talk")) }
     }
 
     /// Load the voice session once; false when the assets are missing.
@@ -905,7 +914,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// handed to the @MainActor voice session.
     private func handleMic(samples: [Float], rms: Double) {
         let now = uptimeMs()
-        let holdBlocked = voiceSettings.holdToTalk && !withLock({ holdToTalkPressed })
+        let holdBlocked = waitingForTalkPress
         let feeder = withLock { () -> VoiceAudioFeeder? in
             if now - lastLevelMs >= 33 {
                 lastLevelMs = now
@@ -1264,7 +1273,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private func flushHoldToTalk() {
         Task { await self.flushVoiceSession() }
-        send(.statusText("Hold ⌥Space to talk"))
+        send(.statusText("Hold ⌥Space or use Hold to Talk"))
     }
 
     // MARK: Filler gate and fragment joining (round 10b item 1)

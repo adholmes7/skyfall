@@ -55,6 +55,32 @@ struct AppIconView: View {
     }
 }
 
+// A local press works even when macOS reserves the global keyboard shortcut.
+// NSButton tracks until mouse-up, including when released outside the button.
+final class TalkButton: NSButton {
+    var press: ((Bool) -> Void)?
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        let handler = press
+        handler?(true)
+        defer { handler?(false) }
+        super.mouseDown(with: event)
+    }
+}
+
+private struct TalkControl: NSViewRepresentable {
+    let press: (Bool) -> Void
+    func makeNSView(context: Context) -> TalkButton {
+        let button = TalkButton(title: "Hold to Talk", target: nil, action: nil)
+        button.bezelStyle = .rounded
+        button.setAccessibilityLabel("Hold to talk")
+        return button
+    }
+    func updateNSView(_ button: TalkButton, context: Context) {
+        button.press = press
+    }
+}
+
 // MARK: - Bar
 
 /// The floating bottom bar. Collapses to the orb when idle.
@@ -70,12 +96,13 @@ public struct SkyfallBarView: View {
     public var onResetPosition: () -> Void = {}
     /// Toggle microphone mute/unmute.
     public var onToggleMic: () -> Void = {}
+    var onTalk: ((Bool) -> Void)?
 
     public init(
         snapshot: SessionSnapshot,
         onReveal: @escaping () -> Void = {}, onResume: @escaping () -> Void = {},
         onUndo: @escaping () -> Void = {}, onResetPosition: @escaping () -> Void = {},
-        onToggleMic: @escaping () -> Void = {}
+        onToggleMic: @escaping () -> Void = {}, onTalk: ((Bool) -> Void)? = nil
     ) {
         self.snapshot = snapshot
         self.onReveal = onReveal
@@ -83,6 +110,7 @@ public struct SkyfallBarView: View {
         self.onUndo = onUndo
         self.onResetPosition = onResetPosition
         self.onToggleMic = onToggleMic
+        self.onTalk = onTalk
     }
 
     public var body: some View {
@@ -125,6 +153,11 @@ public struct SkyfallBarView: View {
             TargetChipView(target: snapshot.target, onReveal: onReveal)
 
             HStack(spacing: 6) {
+                if let onTalk, snapshot.micEnabled {
+                    TalkControl(press: onTalk)
+                        .frame(width: 108, height: 28)
+                        .help("Hold to talk. Release to transcribe.")
+                }
                 Button(action: onToggleMic) {
                     Image(systemName: snapshot.micEnabled ? "mic.fill" : "mic.slash.fill")
                         .font(.system(size: 13, weight: .semibold))

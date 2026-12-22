@@ -301,6 +301,11 @@ final class PanelController {
         let onHUD = event.window === barPanel || event.window === cardPanel
         switch event.type {
         case .leftMouseDown:
+            if event.window === barPanel,
+               barHost.hitTest(event.locationInWindow) is TalkButton {
+                dragStart = nil
+                return event
+            }
             if onHUD {
                 dragStart = NSEvent.mouseLocation
                 dragLast = dragStart
@@ -1244,7 +1249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.voiceHealth.process(
                         event, snapshot: &self.store.snapshot,
                         modelsRoot: SkyfallCore.modelRoot(),
-                        engine: self.settings.voiceEngine
+                        engine: self.settings.voiceEngine,
+                        waitingForPress: (newDriver as? RealSession)?.waitingForTalkPress ?? false
                     )
                 }
                 if self?.logEvents == true {
@@ -1358,7 +1364,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onResume: { [weak self] in self?.resumeAction() },
             onUndo: { [weak self] in self?.undoAction() },
             onResetPosition: { [weak self] in self?.panels.resetHUDPosition() },
-            onToggleMic: { [weak self] in self?.toggleMute() }
+            onToggleMic: { [weak self] in self?.toggleMute() },
+            onTalk: settings.holdToTalk && !demo ? { [weak self] pressed in
+                (self?.driver as? RealSession)?.setHoldToTalkPressed(pressed)
+            } : nil
         )
         let card = SkyfallCardView(
             snapshot: snapshot,
