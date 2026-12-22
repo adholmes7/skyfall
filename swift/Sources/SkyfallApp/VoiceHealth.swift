@@ -44,16 +44,18 @@ final class VoiceHealth {
     /// empty when the stack is complete. Same paths VoiceEngine loads.
     static func missingVoiceParts(modelsRoot: URL, engine: VoiceEngineKind = .parakeet) -> [String] {
         // Apple SpeechAnalyzer ships with the OS; nothing to download.
-        guard engine == .parakeet else { return [] }
+        guard engine != .appleSpeechAnalyzer else { return [] }
         var missing: [String] = []
         if sherpaLibraryPath(modelsRoot: modelsRoot) == nil { missing.append("speech runtime") }
-        if parakeetDirectory(modelsRoot: modelsRoot) == nil { missing.append("Parakeet speech model") }
+        if engine == .cohere && !cohereInstalled(modelsRoot: modelsRoot) { missing.append("Cohere Nano") }
+        if engine == .parakeet && parakeetDirectory(modelsRoot: modelsRoot) == nil { missing.append("Parakeet speech model") }
         let vad = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")
         if !FileManager.default.fileExists(atPath: vad.path) { missing.append("voice detector") }
         return missing
     }
 
     static func missingMessage(_ parts: [String]) -> String {
+        if parts.contains("Cohere Nano") { return "Voice off. Run scripts/fetch_cohere.sh in the development checkout." }
         let list = ListFormatter.localizedString(byJoining: parts)
         return "Voice off: \(list) not installed. Skyfall menu › Manage downloads…"
     }

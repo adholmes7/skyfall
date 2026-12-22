@@ -36,13 +36,13 @@ public func parakeetDirectory(modelsRoot: URL) -> URL? {
 /// handle at a time, by construction; the class itself carries no state.
 public final class VoiceEngine: @unchecked Sendable {
     public let library: SherpaLibrary
-    public let recognizer: SherpaRecognizer
+    let recognizer: SherpaRecognizer?
     public let vad: SherpaVad
 
     /// - Parameter silenceMs: the VAD silence threshold that closes a
     ///   segment; 300 is round 6's recommendation, the early-endpoint
     ///   measurement runs 200.
-    public init(modelsRoot: URL, silenceMs: Double = 300) throws {
+    public init(modelsRoot: URL, silenceMs: Double = 300, loadParakeet: Bool = true) throws {
         guard let libraryPath = sherpaLibraryPath(modelsRoot: modelsRoot) else {
             throw VoiceEngineError.sherpaLibraryMissing
         }
@@ -51,10 +51,14 @@ public final class VoiceEngine: @unchecked Sendable {
         setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libraryPath).path, 1)
         library = try SherpaLibrary(path: libraryPath.path)
 
-        guard let parakeet = parakeetDirectory(modelsRoot: modelsRoot) else {
-            throw VoiceEngineError.parakeetDirectoryMissing
+        if loadParakeet {
+            guard let parakeet = parakeetDirectory(modelsRoot: modelsRoot) else {
+                throw VoiceEngineError.parakeetDirectoryMissing
+            }
+            recognizer = try SherpaRecognizer(library: library, model: .parakeet, paths: SherpaModelPaths(directory: parakeet))
+        } else {
+            recognizer = nil
         }
-        recognizer = try SherpaRecognizer(library: library, model: .parakeet, paths: SherpaModelPaths(directory: parakeet))
 
         let vadModel = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")
         guard FileManager.default.fileExists(atPath: vadModel.path) else {

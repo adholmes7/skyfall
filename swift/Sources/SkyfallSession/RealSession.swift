@@ -822,7 +822,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.statusText(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.statusText("Starting \(voiceEngineKind.displayName)…"))
         do {
             try await startVoiceSession()
         } catch {
@@ -839,6 +839,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         switch voiceEngineKind {
         case .parakeet:
             return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+        case .cohere:
+            return "Cohere unavailable (\(error))"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
         }
@@ -866,6 +868,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private func handleVoiceEvent(_ event: VoicePipelineEvent) {
         switch event {
+        case .recognitionFailed:
+            send(.error("Speech recognition failed. Please try again."))
         case .activity(let speaking):
             if speaking {
                 prefetchTree()

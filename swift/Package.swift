@@ -16,6 +16,7 @@ let package = Package(
         .executable(name: "SkyfallFixtureApp", targets: ["SkyfallFixtureApp"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", revision: "7e73ea3099706a21cf06e478c4440d1e9cdd0830", traits: []),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0")
     ],
     targets: [
@@ -59,7 +60,9 @@ let package = Package(
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.
-        .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice"]),
+        .target(name: "SkyfallSession", dependencies: [
+            "SkyfallCore", "SkyfallVoice", .product(name: "FluidAudio", package: "FluidAudio")
+        ]),
         .executableTarget(name: "SkyfallApp", dependencies: ["SkyfallSession", "SkyfallOnboarding", "SkyfallVoice"]),
         // Round 12: the test fixture app for live control (buttons, text
         // field, list, delete needing confirmation, undo stack). Never driven

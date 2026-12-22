@@ -26,6 +26,7 @@ public enum VoicePipelineEvent: Sendable {
     /// A speech segment closed. Timeline endpoints key off this.
     case endpoint(startSample: Int, endSample: Int)
     /// A completed utterance transcript.
+    case recognitionFailed
     case final(text: String, decodeMs: Double, startedAt: Double)
 }
 
@@ -120,7 +121,7 @@ public enum UnifiedVoiceSessionError: Error, CustomStringConvertible {
     }
 }
 
-/// @MainActor voice session abstracting both Parakeet and Apple engines.
+/// @MainActor voice session abstracting all speech engines.
 @MainActor
 public final class UnifiedVoiceSession {
     public let kind: VoiceEngineKind
@@ -130,8 +131,10 @@ public final class UnifiedVoiceSession {
     private let eventContinuation: AsyncStream<VoicePipelineEvent>.Continuation
     private var handler: (@MainActor (VoicePipelineEvent) -> Void)?
 
-    // Parakeet state (Sherpa)
-    private var parakeetEngine: VoiceEngine?
+    // Silero segmentation for Parakeet and Cohere
+    private var cohere: CohereEngine?
+    private var decodeGeneration = 0
+    private var segmentEngine: VoiceEngine?
     private var pendingSpeech = [Float]()
     private var lastPartialMs: Double = 0
     private var lastSpeakingMs: Double = 0
@@ -193,19 +196,22 @@ public final class UnifiedVoiceSession {
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
         switch kind {
-        case .parakeet:
+        case .parakeet, .cohere:
             guard let modelsRoot else {
-                throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for Parakeet")
+                throw UnifiedVoiceSessionError.parakeetUnavailable("Voice models directory required")
             }
+            let useCohere = kind == .cohere
+            let threshold = useCohere ? max(550, silenceMs) : silenceMs
             let loaded: VoiceEngine
             do {
                 loaded = try await Task.detached(priority: .userInitiated) {
-                    try VoiceEngine(modelsRoot: modelsRoot, silenceMs: silenceMs)
+                    try VoiceEngine(modelsRoot: modelsRoot, silenceMs: threshold, loadParakeet: !useCohere)
                 }.value
             } catch {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("\(error)")
             }
-            parakeetEngine = loaded
+            if useCohere { cohere = try await CohereEngine.load(modelsRoot) }
+            segmentEngine = loaded
 
         case .appleSpeechAnalyzer:
             let engine = AppleSpeechEngine()
@@ -225,8 +231,8 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet:
-            flushParakeet()
+        case .parakeet, .cohere:
+            flushSegments()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
             await flushApple()
@@ -250,12 +256,13 @@ public final class UnifiedVoiceSession {
         pendingAppleFinal = nil
         appleTranscriptEvents = 0
         appleFinals = []
+        decodeGeneration += 1
         decodeTail?.cancel()
         decodeTail = nil
 
         switch kind {
-        case .parakeet:
-            parakeetEngine?.vad.reset()
+        case .parakeet, .cohere:
+            segmentEngine?.vad.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
             consumersTask = nil
@@ -278,10 +285,12 @@ public final class UnifiedVoiceSession {
         audioTask = nil
         consumersTask?.cancel()
         consumersTask = nil
+        decodeGeneration += 1
         decodeTail?.cancel()
         decodeTail = nil
         feeder.finish()
-        parakeetEngine = nil
+        cohere = nil
+        segmentEngine = nil
         appleEngine?.stop()
         appleEngine = nil
         eventContinuation.finish()
@@ -293,8 +302,8 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed() }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet:
-            acceptParakeet(item.samples)
+        case .parakeet, .cohere:
+            acceptSegmentAudio(item.samples)
         case .appleSpeechAnalyzer:
             acceptApple(item.samples)
         }
@@ -302,8 +311,8 @@ public final class UnifiedVoiceSession {
 
     // MARK: - Parakeet path
 
-    private func acceptParakeet(_ samples: [Float]) {
-        guard let engine = parakeetEngine else { return }
+    private func acceptSegmentAudio(_ samples: [Float]) {
+        guard let engine = segmentEngine else { return }
         let now = uptimeMs()
         engine.vad.accept(samples)
         audioSamplesProcessed += samples.count
@@ -311,13 +320,13 @@ public final class UnifiedVoiceSession {
         if engine.vad.hasSegment {
             while engine.vad.hasSegment, let segment = engine.vad.popSegment() {
                 emitEndpoint(start: segment.start, end: segment.start + segment.samples.count)
-                enqueueParakeetFinal(segment.samples)
+                enqueueFinal(segment.samples)
             }
             speechBuffered = false
             setSpeaking(false)
             pendingSpeech.removeAll()
         } else {
-            pendingSpeech.append(contentsOf: samples)
+            if kind == .parakeet { pendingSpeech.append(contentsOf: samples) }
             let nowSpeaking = engine.vad.isSpeaking
             setSpeaking(nowSpeaking)
             if nowSpeaking {
@@ -329,7 +338,7 @@ public final class UnifiedVoiceSession {
             if !inWindow, !speechBuffered, pendingSpeech.count > 16000 {
                 pendingSpeech.removeFirst(pendingSpeech.count - 16000)
             }
-            if inWindow, now - lastPartialMs > partialIntervalMs,
+            if kind == .parakeet, inWindow, now - lastPartialMs > partialIntervalMs,
                pendingSpeech.count > 8000, !partialDecoding
             {
                 lastPartialMs = now
@@ -346,12 +355,12 @@ public final class UnifiedVoiceSession {
 
     private func decodeParakeetPartial(_ samples: [Float], generation: Int) async {
         defer { partialDecoding = false }
-        guard generation == partialGeneration, let engine = parakeetEngine else { return }
+        guard generation == partialGeneration, let engine = segmentEngine else { return }
         let started = uptimeMs()
         let text: String
         do {
             text = try await Task.detached(priority: .userInitiated) {
-                try engine.recognizer.transcribe(samples)
+                try engine.recognizer?.transcribe(samples) ?? ""
             }.value
         } catch {
             return
@@ -362,32 +371,37 @@ public final class UnifiedVoiceSession {
         emit(.partial(text: trimmed, decodeMs: uptimeMs() - started, startedAt: started))
     }
 
-    private func enqueueParakeetFinal(_ samples: [Float]) {
-        guard !samples.isEmpty, let engine = parakeetEngine else { return }
+    private func enqueueFinal(_ samples: [Float]) {
+        guard !samples.isEmpty, let engine = segmentEngine else { return }
         let previous = decodeTail
+        let generation = decodeGeneration
+        let decoder = cohere
         decodeTail = Task { [weak self] in
             await previous?.value
-            guard let self else { return }
+            guard let self, generation == self.decodeGeneration else { return }
             let started = uptimeMs()
             let text: String
             do {
                 text = try await Task.detached(priority: .userInitiated) {
-                    try engine.recognizer.transcribe(samples)
+                    if let decoder { return try await decoder.transcribe(samples) }
+                    return try engine.recognizer?.transcribe(samples) ?? ""
                 }.value
             } catch {
+                if generation == self.decodeGeneration { self.emit(.recognitionFailed) }
                 return
             }
+            guard generation == self.decodeGeneration else { return }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
             self.emit(.final(text: trimmed, decodeMs: uptimeMs() - started, startedAt: started))
         }
     }
 
-    private func flushParakeet() {
-        guard let engine = parakeetEngine else { return }
+    private func flushSegments() {
+        guard let engine = segmentEngine else { return }
         if let segment = engine.vad.flush(), !segment.samples.isEmpty {
             emitEndpoint(start: segment.start, end: segment.start + segment.samples.count)
-            enqueueParakeetFinal(segment.samples)
+            enqueueFinal(segment.samples)
         }
         pendingSpeech.removeAll()
         speechBuffered = false
