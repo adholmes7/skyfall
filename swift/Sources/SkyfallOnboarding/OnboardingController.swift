@@ -82,6 +82,8 @@ public final class OnboardingController {
         var result = lock.model
         if includeVoice && engine == .parakeet {
             result += lock.voice
+        } else if includeVoice && engine == .cohere {
+            result += lock.voice.filter { $0.id == "silero-vad-v5" || $0.id == "sherpa-onnx-runtime" }
         }
         return result
     }

@@ -7,7 +7,7 @@ import Testing
         let name = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        var settings = VoiceSettings(defaults: defaults)
+        let settings = VoiceSettings(defaults: defaults)
         #expect(settings.engine == .parakeet)
         settings.engine = .cohere
         #expect(VoiceSettings(defaults: defaults).engine == .cohere)

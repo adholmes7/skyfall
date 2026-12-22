@@ -6,7 +6,10 @@ struct CohereEngine: Sendable {
     let models: CoherePipeline.LoadedModels
 
     static func directory(_ root: URL) -> URL {
-        root.appendingPathComponent("voice/cohere-nano-q8")
+        if let bundled = Bundle.main.url(forResource: "cohere-nano-q8", withExtension: nil) {
+            return bundled
+        }
+        return root.appendingPathComponent("voice/cohere-nano-q8")
     }
 
     static func load(_ root: URL) async throws -> Self {

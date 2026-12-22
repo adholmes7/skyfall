@@ -4,7 +4,7 @@ import SkyfallVoice
 
 // ---------------------------------------------------------------------------
 // UnifiedVoiceSession — @MainActor voice session that abstracts both
-// Parakeet (Sherpa) and Apple (SpeechAnalyzer) engines.
+// Parakeet, Cohere and Apple speech engines.
 //
 // Architecture adapted from AuralKit (github.com/rryam/AuralKit):
 //   - @MainActor for simplified concurrency (no locks needed)
@@ -25,8 +25,8 @@ public enum VoicePipelineEvent: Sendable {
     case partial(text: String, decodeMs: Double, startedAt: Double)
     /// A speech segment closed. Timeline endpoints key off this.
     case endpoint(startSample: Int, endSample: Int)
-    /// A completed utterance transcript.
     case recognitionFailed
+    /// A completed utterance transcript.
     case final(text: String, decodeMs: Double, startedAt: Double)
 }
 

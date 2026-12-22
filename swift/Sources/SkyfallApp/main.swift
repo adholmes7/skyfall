@@ -22,6 +22,15 @@ import SkyfallSession
 //                              from a loopback test server)
 // ---------------------------------------------------------------------------
 
+// A separate defaults domain keeps the development build independent of the release.
+if Bundle.main.bundleIdentifier == "io.github.adholmes7.skyfall.dev" {
+    UserDefaults.standard.register(defaults: [
+        VoiceSettings.engineKey: VoiceEngineKind.cohere.rawValue,
+        VoiceSettings.activationKey: VoiceActivation.holdToTalk.rawValue,
+        LiveSettings.liveModeKey: false
+    ])
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 
 var demoMode = false

@@ -302,6 +302,16 @@ public struct OnboardingRootView: View {
                         state.setIncludeVoice(true)
                         state.setVoiceEngine(.parakeet)
                     }
+                    if cohereInstalled(modelsRoot: controller.modelsRoot) {
+                        voiceChoice(
+                            title: VoiceEngineKind.cohere.displayName,
+                            detail: "Local English recognition after a pause",
+                            selected: state.includeVoice && state.voiceEngine == .cohere
+                        ) {
+                            state.setIncludeVoice(true)
+                            state.setVoiceEngine(.cohere)
+                        }
+                    }
                     voiceChoice(
                         title: "Apple SpeechAnalyzer",
                         detail: "On-device Apple speech recognition · no model download needed",
@@ -317,8 +327,8 @@ public struct OnboardingRootView: View {
                     ) { state.setIncludeVoice(false) }
                 }
 
-                if state.includeVoice && state.voiceEngine == .parakeet {
-                    ForEach(controller.lock.voice) { artifact in
+                if state.includeVoice && state.voiceEngine != .appleSpeechAnalyzer {
+                    ForEach(selectedArtifacts.filter { $0.group == "voice" }) { artifact in
                         artifactCard(artifact)
                     }
                 }

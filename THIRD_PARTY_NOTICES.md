@@ -36,3 +36,10 @@ and `bench/voice/ASSETS.md`.
 - The `say`(1) system voices (Samantha, Daniel, Sandy) used to synthesize the
   540 voice fixtures in `bench/voice/` — regenerated locally by
   `scripts/make_voice_wavs.sh`, not distributed.
+### Optional Cohere speech recognition
+
+[FluidAudio](https://github.com/FluidInference/FluidAudio) by Fluid Inference
+and contributors and [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
+by Cohere use the [Apache License 2.0](config/licenses/Apache-2.0.txt).
+The [FluidInference Core ML conversion](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml)
+uses the q8 encoder and FP16 decoder. The development app can bundle these files.

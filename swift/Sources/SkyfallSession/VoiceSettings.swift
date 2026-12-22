@@ -27,7 +27,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
 
     public var detail: String {
         switch self {
-        case .cohere: return "Local English · waits for a pause · requires scripts/fetch_cohere.sh"
+        case .cohere: return "Local English · transcribes after a pause"
         case .parakeet: return "Recommended · best result in Skyfall's voice benchmark"
         case .appleSpeechAnalyzer: return "On-device Apple speech recognition · no download needed"
         }

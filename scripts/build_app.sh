@@ -38,6 +38,12 @@ if [[ $release -eq 1 ]]; then build_configuration=release; else build_configurat
 
 # shellcheck source=config/app.env
 source "$root/config/app.env"
+if [[ -n "${SKYFALL_DEV_COHERE_DIR:-}" ]]; then
+    (cd "$SKYFALL_DEV_COHERE_DIR" && shasum -a 256 -c "$root/config/cohere-nano.sha256")
+    app="$root/build/Skyfall Dev.app"
+    APP_NAME="Skyfall Dev"
+    BUNDLE_ID="io.github.adholmes7.skyfall.dev"
+fi
 
 runtime="$root/build/runtime/lib"
 litert_dylib="$runtime/liblitert-lm.dylib"
@@ -133,9 +139,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Skyfall</string>
+	<string>$APP_NAME</string>
 	<key>CFBundleDisplayName</key>
-	<string>Skyfall</string>
+	<string>$APP_NAME</string>
 	<key>CFBundleIdentifier</key>
 	<string>$BUNDLE_ID</string>
 	<key>CFBundleExecutable</key>
@@ -177,6 +183,16 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 
 printf 'APPL????' > "$app/Contents/PkgInfo"
+
+cp "$root/config/licenses/Apache-2.0.txt" "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
+if [[ -n "${SKYFALL_DEV_COHERE_DIR:-}" ]]; then
+    target="$app/Contents/Resources/cohere-nano-q8"
+    while read -r hash file; do
+        mkdir -p "$target/$(dirname "$file")"
+        cp "$SKYFALL_DEV_COHERE_DIR/$file" "$target/$file"
+    done < "$root/config/cohere-nano.sha256"
+    (cd "$target" && shasum -a 256 -c "$root/config/cohere-nano.sha256")
+fi
 
 echo "==> codesign"
 # Identity order: SIGN_IDENTITY (env) > the first Developer ID Application

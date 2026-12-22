@@ -92,6 +92,12 @@ public final class OnboardingState: ObservableObject {
                 downloadStatuses = statuses
             }
         }
+        if defaults.object(forKey: Keys.voiceEngine) == nil,
+           VoiceSettings(defaults: defaults).engine == .cohere,
+           defaults.object(forKey: Keys.voice) == nil {
+            setVoiceEngine(.cohere)
+            setIncludeVoice(true)
+        }
         // Record the schema this state was built against: a future bump
         // re-runs the steps even when nothing was marked complete yet.
         defaults.set(Self.schemaVersion, forKey: Keys.schema)
