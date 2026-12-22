@@ -7,9 +7,9 @@ import SkyfallSession
 // ---------------------------------------------------------------------------
 
 struct HistoryView: View {
-    @State private var entries: [ActionLogEntry] = ActionLog.shared.entries()
-    @State private var query = ""
-    @State private var selection: Int?
+    @ViewState private var entries: [ActionLogEntry] = ActionLog.shared.entries()
+    @ViewState private var query = ""
+    @ViewState private var selection: Int?
 
     private var filtered: [(Int, ActionLogEntry)] {
         let indexed = Array(entries.enumerated()).reversed()
@@ -131,3 +131,7 @@ final class HistoryController {
         window.makeKeyAndOrderFront(nil)
     }
 }
+
+
+// Explicitly use the State property wrapper. Command Line Tools 27 lacks SwiftUIMacros.
+private typealias ViewState<Value> = SwiftUI.State<Value>

@@ -701,7 +701,7 @@ private struct SettingsView: View {
     let onRerunOnboarding: () -> Void
     let onRemoveModels: () -> String?
 
-    @State private var advancedThreshold = false
+    @ViewState private var advancedThreshold = false
 
     private var preset: String {
         if threshold >= 0.65 { return "Cautious" }
@@ -1710,3 +1710,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding?.show(startingAt: .download)
     }
 }
+
+
+// Explicitly use the State property wrapper. Command Line Tools 27 lacks SwiftUIMacros.
+private typealias ViewState<Value> = SwiftUI.State<Value>
