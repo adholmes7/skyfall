@@ -3116,11 +3116,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func voiceCheck(wav: URL) async throws -> String {
         try await startVoiceSession()
         let samples = try WavFile.readMono16k(wav).samples
+        // A WAV has no physical hotkey. Feed only the fixture to the recognizer
+        // without changing activation preferences or opening the mic gate.
+        guard let feeder = withLock({ voiceFeeder }) else { throw UnifiedVoiceSessionError.notStarted }
         withLock { voiceCheckFinals = [] }
         var offset = 0
         while offset < samples.count {
             let end = min(offset + 320, samples.count)
-            injectAudio(samples: Array(samples[offset..<end]))
+            feeder.feed(Array(samples[offset..<end]))
             offset = end
         }
         await endOfAudio()
